@@ -16,11 +16,6 @@ struct RootView<ViewModel: RootViewModelProtocol>: View, ViewWithViewModel {
         .alert(isPresented: .constant(viewModel.state.alertModel != nil)) {
             alert
         }
-        .simultaneousGesture(
-            TapGesture().onEnded { _ in
-                hideKeyboard()
-            }
-        )
     }
 
     private var alert: Alert {

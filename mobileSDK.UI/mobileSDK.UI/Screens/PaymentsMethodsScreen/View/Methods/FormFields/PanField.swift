@@ -18,7 +18,7 @@ struct PanField: View {
         paymentMethod.cardTypeRecognizer
     }
 
-    let allowedCharacters = { (c: Character) in c.isASCII && c.isNumber }
+    let allowedCharacters = { (character: Character) in character == " " || (character.isASCII && character.isNumber) }
     
     @Binding var errorMessage: String?
 
@@ -31,10 +31,10 @@ struct PanField: View {
     @State private var isFieldValid: Bool = true
 
     var transformation: CustomFormatterTransformation {
-        if let cardTypeRecognizer = cardTypeRecognizer {
-            return CardNumberTransformation(cardTypeRecognizer: cardTypeRecognizer)
+        if disabled {
+            return EmptyTransformation()
         }
-        return EmptyTransformation()
+        return CardNumberTransformation(cardTypeRecognizer: cardTypeRecognizer)
     }
 
     var body: some View {
@@ -50,7 +50,7 @@ struct PanField: View {
             adjustsFontSizeToFitWidth: true,
             minimumFontSize: 10.0,
             isAllowedCharacter: allowedCharacters,
-            transformation: disabled ? EmptyTransformation() : transformation,
+            transformation: transformation,
             valid: isFieldValid,
             disabled: disabled,
             cornerRadii: .init(

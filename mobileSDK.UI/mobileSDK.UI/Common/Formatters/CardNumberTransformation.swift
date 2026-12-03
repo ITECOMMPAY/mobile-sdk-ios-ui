@@ -8,13 +8,13 @@
 import Foundation
 
 struct CardNumberTransformation: CustomFormatterTransformation {
-    let cardTypeRecognizer: CardTypeRecognizer
-
-    init(cardTypeRecognizer: CardTypeRecognizer) {
-        self.cardTypeRecognizer = cardTypeRecognizer
-    }
+    let cardTypeRecognizer: CardTypeRecognizer?
 
     func formattedString(from string: String) -> String {
+        guard let cardTypeRecognizer else {
+            return string
+        }
+
         let cardType: CardType = cardTypeRecognizer.getCardType(for: string)?.cardType ?? .unknown
         return cardType.formattedString(from: string)
     }

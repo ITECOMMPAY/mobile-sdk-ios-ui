@@ -103,7 +103,6 @@
 		84C87CC928CB476A00B684DE /* ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A0F12728740390005F81DE /* ViewModel.swift */; };
 		84C87CCA28CB476D00B684DE /* Binding+didSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8454EEC928A2A56B00199FF3 /* Binding+didSet.swift */; };
 		84C87CCB28CB476D00B684DE /* View+Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8416E2542864756700B11F6C /* View+Overlay.swift */; };
-		84C87CCD28CB476D00B684DE /* View+Keyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A35C90289AAE6D0037A604 /* View+Keyboard.swift */; };
 		84C87CCE28CB477100B684DE /* AsyncImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A35C82289A7C700037A604 /* AsyncImage.swift */; };
 		84C87CCF28CB477100B684DE /* BackportAsyncImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A35C83289A7C700037A604 /* BackportAsyncImage.swift */; };
 		84C87CD028CB477100B684DE /* AsyncImagePhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A35C81289A7C700037A604 /* AsyncImagePhase.swift */; };
@@ -232,7 +231,6 @@
 		84A35C83289A7C700037A604 /* BackportAsyncImage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackportAsyncImage.swift; sourceTree = "<group>"; };
 		84A35C8A289A7F4F0037A604 /* PaymentMethod+Logo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PaymentMethod+Logo.swift"; sourceTree = "<group>"; };
 		A1B2C3D32F10000100C0FFEE /* String+CurrencySymbol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+CurrencySymbol.swift"; sourceTree = "<group>"; };
-		84A35C90289AAE6D0037A604 /* View+Keyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "View+Keyboard.swift"; sourceTree = "<group>"; };
 		84AAF9DE28AE3FB500441224 /* UIKitTextField+Configuration+UITextInputTraits.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "UIKitTextField+Configuration+UITextInputTraits.swift"; sourceTree = "<group>"; };
 		84AAF9DF28AE3FB500441224 /* UIKitTextField+Coordinator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "UIKitTextField+Coordinator.swift"; sourceTree = "<group>"; };
 		84AAF9E028AE3FB500441224 /* InputViewManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputViewManager.swift; sourceTree = "<group>"; };
@@ -348,7 +346,6 @@
 			children = (
 				8454EEC928A2A56B00199FF3 /* Binding+didSet.swift */,
 				8416E2542864756700B11F6C /* View+Overlay.swift */,
-				84A35C90289AAE6D0037A604 /* View+Keyboard.swift */,
 			);
 			path = ViewExtension;
 			sourceTree = "<group>";
@@ -1062,7 +1059,6 @@
 				84C87CBA28CB475900B684DE /* UIKitTextField+Configuration.swift in Sources */,
 				B37767C4298AB6C900759CD5 /* PaymentDetailData.swift in Sources */,
 				84C87CD728CB477500B684DE /* PayButton.swift in Sources */,
-				84C87CCD28CB476D00B684DE /* View+Keyboard.swift in Sources */,
 				84C87C6928CB470200B684DE /* PaymentMethodCardType.swift in Sources */,
 				84D58DDA28CF59D9008DD7BE /* CustomFormatter.swift in Sources */,
 				84C87C9128CB473100B684DE /* NewCardCheckoutView.swift in Sources */,
