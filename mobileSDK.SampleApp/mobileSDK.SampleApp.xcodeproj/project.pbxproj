@@ -68,14 +68,6 @@
 			path = Common;
 			sourceTree = "<group>";
 		};
-		8434FB5328B338DB00814D93 /* Components */ = {
-			isa = PBXGroup;
-			children = (
-				8434FB5128B338DB00814D93 /* MaskedDateTextField.swift */,
-			);
-			path = Components;
-			sourceTree = "<group>";
-		};
 		8434FB4A28B337A800814D93 /* MainScreen */ = {
 			isa = PBXGroup;
 			children = (
@@ -94,6 +86,14 @@
 			path = Utils;
 			sourceTree = "<group>";
 		};
+		8434FB5328B338DB00814D93 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				8434FB5128B338DB00814D93 /* MaskedDateTextField.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
 		845BB1DC28B3557E001C2A24 /* Brands */ = {
 			isa = PBXGroup;
 			children = (
@@ -110,6 +110,7 @@
 				840304B428B74E7E00DE38D3 /* EcommpaySample.entitlements */,
 				845FC81828AE153300C71288 /* mobileSDK.SampleApp */,
 				845FC82728AE157800C71288 /* Frameworks */,
+				845FC81728AE153300C71288 /* Products */,
 			);
 			sourceTree = "<group>";
 		};

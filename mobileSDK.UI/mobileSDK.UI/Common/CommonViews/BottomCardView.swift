@@ -89,6 +89,7 @@ struct BottomCardViewContent<Header: View, ScrollableContent: View>: View {
                 ScrollView {
                     content
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .modifier(KeyboardAwareModifier(scrollProxy: proxy))
             }
         }
