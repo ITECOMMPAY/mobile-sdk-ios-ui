@@ -23,6 +23,6 @@ enum PaymentMethodsIntent {
     case payAPS(PaymentMethod)
     case delete(SavedAccount)
     case select(PaymentMethodsListEntity)
-    case payWithApplePay(customerFields: [FieldValue])
+    case payWithApplePay(customerFields: [FieldValue], customerDataFields: ApplePayCustomerFields)
     case store(data: FormData, entity: PaymentMethodsListEntity)
 }

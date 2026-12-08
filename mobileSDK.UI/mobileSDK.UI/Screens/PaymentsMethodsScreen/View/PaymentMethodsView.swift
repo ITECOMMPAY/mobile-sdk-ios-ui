@@ -54,9 +54,13 @@ struct PaymentMethodsScreen<VM: PaymentMethodsScreenViewModelProtocol>: View, Vi
             .padding([.horizontal, .bottom], UIScheme.dimension.middleSpacing)
         }
         .onAppear {
-            if viewModel.state.applePayPresentationMode == .button
-               && viewModel.state.mergedList.compactMap({ $0.paymentMethod}).count == 1 {
-                viewModel.dispatch(intent: .payWithApplePay(customerFields: []))
+            if viewModel.state.applePayPresentationMode == .button,
+               viewModel.state.mergedList.compactMap({ $0.paymentMethod }).count == 1,
+               let method = viewModel.state.applePayMethod {
+                viewModel.dispatch(intent: .payWithApplePay(
+                    customerFields: [],
+                    customerDataFields: applePayCustomerFields(for: method)
+                ))
             }
 
             UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -122,8 +126,11 @@ struct PaymentMethodsScreen<VM: PaymentMethodsScreenViewModelProtocol>: View, Vi
                     if viewModel.state.selectedMethodsListEntity != methodEntity {
                         viewModel.dispatch(intent: .select(methodEntity))
                     }
+                    viewModel.dispatch(intent: .payWithApplePay(
+                        customerFields: [],
+                        customerDataFields: applePayCustomerFields(for: method)
+                    ))
                 }
-                viewModel.dispatch(intent: .payWithApplePay(customerFields: []))
             }
         }
     }
@@ -242,7 +249,8 @@ struct PaymentMethodsScreen<VM: PaymentMethodsScreenViewModelProtocol>: View, Vi
                 ApplePayCheckoutView(
                     formValues: formValuesBinding,
                     paymentOptions: viewModel.state.paymentOptions,
-                    paymentMethod: method) {
+                    customerDataFields: applePayCustomerFields(for: method)
+                ) {
                     viewModel.dispatch(intent: $0)
                 }
             case .aps:
@@ -278,6 +286,14 @@ struct PaymentMethodsScreen<VM: PaymentMethodsScreenViewModelProtocol>: View, Vi
                 viewModel.dispatch(intent: $0)
             }
         }
+    }
+
+    private func applePayCustomerFields(for method: PaymentMethod) -> ApplePayCustomerFields {
+        ApplePayCustomerFields(
+            options: viewModel.state.paymentOptions,
+            method: method,
+            request: viewModel.state.paymentOptions.pkPaymentRequest
+        )
     }
 
     private func getLogo(for method: PaymentMethod) -> some View {

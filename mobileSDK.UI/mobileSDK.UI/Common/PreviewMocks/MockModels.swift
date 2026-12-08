@@ -100,6 +100,10 @@ struct MockPaymentOptions: PaymentOptions {
     
     var pkPaymentRequest: PKPaymentRequest?
 
+    var applePayRequestedCustomerData: Set<ApplePayCustomerData> = []
+
+    func isValidApplePayCustomerData(_ value: String, group: ApplePayCustomerData) -> Bool { true }
+
     var paymentID: String = "123"
 
     var paymentDescription: String? = "Lorem ipsum dolor sit amet, consectetur adipiscing elit"

@@ -185,6 +185,26 @@ private struct PaymentOptionsWrapper: mobileSDK_UI.PaymentOptions {
         publicType.applePayOptions?.pkPaymentRequest
     }
 
+    var applePayRequestedCustomerData: Set<mobileSDK_UI.ApplePayCustomerData> {
+        let requestedData = publicType.applePayOptions?.requestedCustomerData ?? []
+        return Set(requestedData.map { group -> mobileSDK_UI.ApplePayCustomerData in
+            switch group {
+            case .name: return .name
+            case .phone: return .phone
+            case .email: return .email
+            case .billingAddress: return .billingAddress
+            }
+        })
+    }
+
+    func isValidApplePayCustomerData(_ value: String, group: mobileSDK_UI.ApplePayCustomerData) -> Bool {
+        switch group {
+        case .phone: return PhoneNumberValidator().isValid(value: value)
+        case .email: return EmailValidator().isValid(value: value)
+        case .name, .billingAddress: return true
+        }
+    }
+
     var appleCountryCode: String? {
         publicType.applePayOptions?.countryCode
     }
