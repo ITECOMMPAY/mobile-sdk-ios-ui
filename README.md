@@ -238,6 +238,28 @@ Here are the optional parameters:
 
 Before opening the payment form, the library check for any errors and opens the payment form only if no errors occur. Otherwise, the payment form is not opened and the presentPayment method returns the error code.
 
+### Collecting customer details with Apple Pay
+
+Set `requestedCustomerData` on your `ApplePayOptions` to request customer details for Sale, Auth, and Verify.
+
+```swift
+let applePayOptions = PaymentOptions.ApplePayOptions(
+    applePayMerchantID: merchantID,
+    applePayDescription: nil,
+    countryCode: "GB"
+)
+applePayOptions.requestedCustomerData = [.name, .billingAddress]
+paymentOptions.applePayOptions = applePayOptions
+```
+
+In Objective-C, call `[applePayOptions addRequestedCustomerData:ApplePayCustomerDataEmail]` for each group you want to collect.
+
+The available groups are `.name` (first, middle, and last name), `.phone`, `.email`, and `.billingAddress` (postal code, country, region, city, and street). The set is empty by default. The SDK also requests supported required fields from your project's Apple Pay configuration and honors `requiredBillingContactFields` already set on a custom `PKPaymentRequest`. To include an optional field, explicitly request its group. Fields marked hidden follow the project's Additional Fields rules.
+
+This integration reads the Apple Pay billing contact. In simulator testing, the sheet offered entry for the name and billing address. When the checkout required a phone number or email address, supplying those values through `additionalFields` allowed the payment request to proceed. Collection of these two fields in the sheet still needs device verification.
+
+Nonempty values from Apple Pay take precedence over values entered in the form or provided through `additionalFields`. When Apple Pay omits a component, the SDK can use an existing value.
+
 ## Response processing
 
 To receive and process response with the payment processing results you need to add the following code:
