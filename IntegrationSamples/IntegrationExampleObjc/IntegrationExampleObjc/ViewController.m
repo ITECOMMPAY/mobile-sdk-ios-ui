@@ -110,6 +110,7 @@
                                                   initWithApplePayMerchantID:@"merchant.example.com"
                                                   applePayDescription:@"Shop"
                                                   countryCode:@"US"];
+    paymentOptions.applePayOptions = applePayOptions;
 }
 
 - (void)setRecurrent:(PaymentOptions *)paymentOptions {
