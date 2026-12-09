@@ -7,6 +7,7 @@
 
 import Combine
 import PassKit
+import os
 
 protocol RootViewModelProtocol: ViewModel where ViewState == RootState, UserIntent == RootIntent {}
 
@@ -420,6 +421,16 @@ class RootViewModel: RootViewModelProtocol {
                 guard let self = self else { return }
                 debugPrint("\(type(of: self)) received error")
                 if case let .failure(error) = completion {
+                    let canReturnToMethods = request.isPaymentRestore && error.code == .paymentNotFound
+                    let action = canReturnToMethods ? "return_to_methods" : "fatal_error"
+                    if canReturnToMethods {
+                        self.state = modifiedCopy(of: self.state) {
+                            $0.isLoading = false
+                            $0.payment = nil
+                            $0.request = nil
+                        }
+                        return
+                    }
                     let showError: () -> Void = { [weak self] in
                         self?.state.alertModel = .FinalError(error, onClose: { [weak self] in
                             self?.onFlowFinished(.withError(error))

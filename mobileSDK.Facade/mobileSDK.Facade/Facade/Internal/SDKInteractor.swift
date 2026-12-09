@@ -26,6 +26,8 @@ class SDKInteractor {
 
     private var msdkConfig: MSDKCoreSessionConfig
 
+    private var msdkSession: MSDKCoreSession?
+
     /// completion that would be executed in merchant app on mSDK finish
     internal var completionHandler: PaymentCompletion?
 
@@ -82,7 +84,9 @@ class SDKInteractor {
                                    bundleId: Bundle.main.bundleIdentifier,
                                    appName: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String))
 
+        msdkSession?.cancel()
         let msdkSession = MSDKCoreSession(config: msdkConfig)
+        self.msdkSession = msdkSession
         setupDependency(with: msdkSession)
 
         self.completionHandler = completion
@@ -101,7 +105,8 @@ class SDKInteractor {
                 )
                 msdkSession.getInitInteractor().execute(request: initRequest, callback: delegate)
             })
-        ) { reason in
+        ) { [weak self] reason in
+            self?.msdkSession?.cancel()
             viewController.dismiss(animated: true) { [weak self] in
                 switch reason {
                 case .byUser:
