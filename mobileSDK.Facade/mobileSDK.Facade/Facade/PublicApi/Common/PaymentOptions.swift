@@ -23,6 +23,13 @@ import PassKit
     case decline
 }
 
+@objc public enum ApplePayCustomerData: Int {
+    case name
+    case phone
+    case email
+    case billingAddress
+}
+
 public class PaymentOptions: NSObject {
     @objc(PaymentOptionsForApplePay)
     public class ApplePayOptions: NSObject {
@@ -35,6 +42,13 @@ public class PaymentOptions: NSObject {
         @objc private(set) var countryCode: String?
         /// PKPaymentRequest to use with ApplePay
         @objc private(set) var pkPaymentRequest: PKPaymentRequest?
+
+        /// Customer data groups explicitly requested by the merchant. Empty by default.
+        public var requestedCustomerData: Set<ApplePayCustomerData> = []
+
+        @objc public func addRequestedCustomerData(_ data: ApplePayCustomerData) {
+            requestedCustomerData.insert(data)
+        }
 
         /// Initialise with fields:
         /// - **applePayMerchantID** - required parameter:

@@ -15,7 +15,12 @@ public protocol PayInteractor {
 }
 
 public protocol PayRequest {
+    var isPaymentRestore: Bool { get }
     func fillCustomerFields(customerFields: [FieldValue])
+}
+
+public extension PayRequest {
+    var isPaymentRestore: Bool { false }
 }
 
 public protocol PayRequestFactory {

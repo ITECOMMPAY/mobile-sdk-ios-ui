@@ -152,6 +152,13 @@ public protocol PaymentMethodCard {
     var cardType: CardType { get }
 }
 
+public enum ApplePayCustomerData: Hashable {
+    case name
+    case phone
+    case email
+    case billingAddress
+}
+
 public protocol PaymentOptions {
     var languageCode: String? { get }
     var action: ActionType { get }
@@ -167,6 +174,8 @@ public protocol PaymentOptions {
     var paymentDescription: String? { get }
     var applePayDescription: String? { get }
     var pkPaymentRequest: PKPaymentRequest? { get }
+    var applePayRequestedCustomerData: Set<ApplePayCustomerData> { get }
+    func isValidApplePayCustomerData(_ value: String, group: ApplePayCustomerData) -> Bool
     var storedCarType: Int32? { get }
     var token: String? { get }
     var recipientInfo: RecipientInfo? { get }

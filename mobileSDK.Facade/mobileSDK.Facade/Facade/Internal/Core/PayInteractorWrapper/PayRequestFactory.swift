@@ -201,6 +201,10 @@ class PayRequestFactory: mobileSDK_UI.PayRequestFactory {
 internal struct PayRequestWrapper: mobileSDK_UI.PayRequest {
     let coreRequest: MsdkCore.PayRequest
 
+    var isPaymentRestore: Bool {
+        coreRequest is MsdkCore.PaymentRestoreRequest
+    }
+
     func fillCustomerFields(customerFields: [FieldValue]) {
         coreRequest.customerFields = customerFields.map {
             MsdkCore.CustomerFieldValue(name: $0.name, value: $0.value)

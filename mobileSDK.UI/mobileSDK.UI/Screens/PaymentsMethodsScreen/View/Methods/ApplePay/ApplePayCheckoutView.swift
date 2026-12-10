@@ -10,11 +10,15 @@ import SwiftUI
 struct ApplePayCheckoutView: View {
     @Binding var formValues: FormData
     let paymentOptions: PaymentOptions
-    let paymentMethod: PaymentMethod
+    let customerDataFields: ApplePayCustomerFields
 
     var payAction: (PaymentMethodsIntent) -> Void = { _ in }
 
     @State private var isCustomerFieldsValid: Bool = true
+
+    private var manualFields: [CustomerField] {
+        customerDataFields.manualFields
+    }
 
     private var payButtonIsEnabled: Bool {
         isCustomerFieldsValid
@@ -22,18 +26,23 @@ struct ApplePayCheckoutView: View {
 
     var body: some View {
         VStack(spacing: UIScheme.dimension.formLargeVerticalSpacing) {
-            EmbeddedCustomerFieldsView(
-                visibleCustomerFields: paymentMethod.visibleCustomerFields,
-                additionalFields: paymentOptions.uiAdditionalFields,
-                customerFieldValues: formValues.customerFieldValues
-            ) { fieldsValues, isValid in
-                formValues.customerFieldValues = fieldsValues
-                isCustomerFieldsValid = isValid
+            if !manualFields.isEmpty {
+                EmbeddedCustomerFieldsView(
+                    visibleCustomerFields: manualFields,
+                    additionalFields: paymentOptions.uiAdditionalFields,
+                    customerFieldValues: formValues.customerFieldValues
+                ) { fieldsValues, isValid in
+                    formValues.customerFieldValues = fieldsValues
+                    isCustomerFieldsValid = isValid
+                }
             }
             
             ApplePayButton {
-                if payButtonIsEnabled {
-                    payAction(.payWithApplePay(customerFields: formValues.customerFieldValues))
+                if manualFields.isEmpty || payButtonIsEnabled {
+                    payAction(.payWithApplePay(
+                        customerFields: formValues.customerFieldValues,
+                        customerDataFields: customerDataFields
+                    ))
                 } else {
                     triggerValidation()
                 }
@@ -55,7 +64,14 @@ struct ApplePayCheckoutView: View {
 
 struct ApplePayCheckoutView_Previews: PreviewProvider {
     static var previews: some View {
-        ApplePayCheckoutView(formValues: .constant(FormData()), paymentOptions: MockPaymentOptions(), paymentMethod: MockPaymentMethod())
+        ApplePayCheckoutView(
+            formValues: .constant(FormData()),
+            paymentOptions: MockPaymentOptions(),
+            customerDataFields: ApplePayCustomerFields(
+                options: MockPaymentOptions(),
+                method: MockPaymentMethod()
+            )
+        )
     }
 }
 

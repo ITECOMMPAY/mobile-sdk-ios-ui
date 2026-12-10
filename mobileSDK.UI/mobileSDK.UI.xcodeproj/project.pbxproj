@@ -18,6 +18,7 @@
 		84C87C6C28CB470300B684DE /* FieldType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A35C4B2893B1EA0037A604 /* FieldType.swift */; };
 		84C87C7228CB470800B684DE /* ServiceLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84B2419928892C1100259A50 /* ServiceLocator.swift */; };
 		84C87C7328CB470800B684DE /* ApplePayService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84C87C5328CB466F00B684DE /* ApplePayService.swift */; };
+		A5B1327092534FE98CBCFF10 /* ApplePayCustomerFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B1327092534FE98CBCFF11 /* ApplePayCustomerFields.swift */; };
 		84C87C7428CB470800B684DE /* PayInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8421F8E3288EBA9B00B6EED2 /* PayInteractor.swift */; };
 		84C87C7528CB470800B684DE /* CardRemoveInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84EA605D28BF3505008D4CC2 /* CardRemoveInteractor.swift */; };
 		84C87C7628CB470800B684DE /* ValidationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84B2419628892BEA00259A50 /* ValidationService.swift */; };
@@ -266,6 +267,7 @@
 		84C0060728A262FA00887DE4 /* ClarificationFieldsScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarificationFieldsScreenModel.swift; sourceTree = "<group>"; };
 		84C87C4C28CB45B900B684DE /* libmobileSDK.UI.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libmobileSDK.UI.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		84C87C5328CB466F00B684DE /* ApplePayService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplePayService.swift; sourceTree = "<group>"; };
+		A5B1327092534FE98CBCFF11 /* ApplePayCustomerFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplePayCustomerFields.swift; sourceTree = "<group>"; };
 		84D58DD828CF59D9008DD7BE /* CustomFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomFormatter.swift; sourceTree = "<group>"; };
 		84E6CA7D288520CD00F3A444 /* ApplePayCheckoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplePayCheckoutView.swift; sourceTree = "<group>"; };
 		84E6CA7F288520E900F3A444 /* NewCardCheckoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewCardCheckoutView.swift; sourceTree = "<group>"; };
@@ -761,6 +763,7 @@
 			isa = PBXGroup;
 			children = (
 				84C87C5328CB466F00B684DE /* ApplePayService.swift */,
+				A5B1327092534FE98CBCFF11 /* ApplePayCustomerFields.swift */,
 				84B2419628892BEA00259A50 /* ValidationService.swift */,
 				84B2419928892C1100259A50 /* ServiceLocator.swift */,
 				8446EC5B288EB50E00A1763C /* CardTypesManager.swift */,
@@ -1026,6 +1029,7 @@
 				84C87CB928CB475900B684DE /* InputViewContent.swift in Sources */,
 				84C87C6A28CB470300B684DE /* CoreError.swift in Sources */,
 				84C87C7328CB470800B684DE /* ApplePayService.swift in Sources */,
+				A5B1327092534FE98CBCFF10 /* ApplePayCustomerFields.swift in Sources */,
 				84C87C8A28CB472600B684DE /* ApsCheckoutView.swift in Sources */,
 				84C87CCF28CB477100B684DE /* BackportAsyncImage.swift in Sources */,
 				84C87C7228CB470800B684DE /* ServiceLocator.swift in Sources */,

@@ -31,6 +31,7 @@ struct MainScreen: View {
     }
 
     @State var additionalFieldsValues: [AdditionalFieldType: String] = [:]
+    @State private var requestApplePayCustomerData = false
     
     @State var recipientData = RecipientData()
 
@@ -350,6 +351,8 @@ struct MainScreen: View {
 
                     TextField("countryCode", text: $paymentData.applePayCountryCode)
                         .accessibilityIdentifier("countryCodeDescriptionTextField")
+
+                    Toggle("Request name, phone, email and billing address", isOn: $requestApplePayCustomerData)
                 }
                 .toolbar {
                     HStack {
@@ -357,6 +360,7 @@ struct MainScreen: View {
                             paymentData.applePayDescription = ""
                             paymentData.applePayMerchantID = ""
                             paymentData.applePayCountryCode = ""
+                            requestApplePayCustomerData = false
                         }
                         .accessibilityIdentifier("resetApplePaySettingsButton")
                         Button("Defaults") {
@@ -514,6 +518,9 @@ struct MainScreen: View {
 
         if !paymentData.applePayMerchantID.isEmpty {
             let applePayOptions = PaymentOptions.ApplePayOptions(applePayMerchantID: paymentData.applePayMerchantID, applePayDescription: paymentData.applePayDescription, countryCode: paymentData.applePayCountryCode)
+            if requestApplePayCustomerData {
+                applePayOptions.requestedCustomerData = [.name, .phone, .email, .billingAddress]
+            }
             paymentOptions.applePayOptions = applePayOptions
         }
         

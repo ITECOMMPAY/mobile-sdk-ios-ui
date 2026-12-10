@@ -8,10 +8,6 @@
 import PassKit
 
 final class ApplePayService: NSObject {
-    static let shared = ApplePayService()
-    
-    var onApplePayResult: ((ApplePayResult) -> Void)?
-    
     var availableCardTypes: [CardType] = [] {
         didSet {
             availablePaymentNetworks = availableCardTypes.compactMap(\.pkPaymentNetwork)
@@ -27,9 +23,11 @@ final class ApplePayService: NSObject {
     }
 
     private var controller: PKPaymentAuthorizationController?
-    private var wasAuthorizedPayment: Bool = false
-    
-    private(set) var paymentCompletion: ((PKPaymentAuthorizationResult) -> Void)?
+    private var onResult: ((ApplePayResult) -> Void)?
+    private var paymentCompletion: ((PKPaymentAuthorizationResult) -> Void)?
+    private var restoreBillingContactFields: (() -> Void)?
+    private var onDismiss: (() -> Void)?
+    private var isDismissing = false
     
     private var availablePaymentNetworks: [PKPaymentNetwork] = []
     private let defaultAvailablePaymentNetworks = [
@@ -38,12 +36,18 @@ final class ApplePayService: NSObject {
         PKPaymentNetwork.maestro,
         PKPaymentNetwork.amex
     ]
-    
-    private override init() {
-        super.init()
+
+    deinit {
+        if !isDismissing {
+            controller?.dismiss(completion: nil)
+        }
+        restoreBillingContactFields?()
     }
 
     func createRequest(with options: PaymentOptions) -> PKPaymentRequest? {
+        if let request = options.pkPaymentRequest {
+            return request
+        }
         guard let applePayMerchantID = options.applePayMerchantID else {
             return nil
         }
@@ -75,31 +79,86 @@ final class ApplePayService: NSObject {
         return request
     }
 
-    func presentPayment(with request: PKPaymentRequest) {
-        controller = PKPaymentAuthorizationController(paymentRequest: request)
-        controller?.delegate = self
-        wasAuthorizedPayment = false
-        controller?.present {
-            if !$0 {
-                self.onApplePayResult?(.failToPresent)
+    func presentPayment(
+        with request: PKPaymentRequest,
+        requiredBillingContactFields: Set<PKContactField>,
+        onResult: @escaping (ApplePayResult) -> Void
+    ) {
+        guard controller == nil else { return }
+
+        // PKPaymentRequest doesn't implement NSCopying, so preserve merchant-set fields
+        // and restore them after presentation.
+        let originalFields = request.requiredBillingContactFields
+        let billingFields = originalFields.union(requiredBillingContactFields)
+        if billingFields != originalFields {
+            request.requiredBillingContactFields = billingFields
+            restoreBillingContactFields = {
+                if request.requiredBillingContactFields == billingFields {
+                    request.requiredBillingContactFields = originalFields
+                }
             }
         }
+
+        let controller = PKPaymentAuthorizationController(paymentRequest: request)
+        self.controller = controller
+        self.onResult = onResult
+        controller.delegate = self
+        controller.present { [weak self] presented in
+            if !presented, let self, self.controller === controller {
+                self.clearPresentation()
+                onResult(.failToPresent)
+            }
+        }
+    }
+
+    func completePayment(status: PKPaymentAuthorizationStatus, errors: [Error]? = nil) {
+        let completion = paymentCompletion
+        paymentCompletion = nil
+        completion?(PKPaymentAuthorizationResult(status: status, errors: errors))
+    }
+
+    func failAndDismiss(then completion: @escaping () -> Void) {
+        guard let controller else {
+            completion()
+            return
+        }
+        onDismiss = completion
+        completePayment(status: .failure)
+        dismiss(controller)
+    }
+
+    private func dismiss(_ controller: PKPaymentAuthorizationController) {
+        guard self.controller === controller, !isDismissing else { return }
+        isDismissing = true
+        controller.dismiss { [weak self] in
+            guard let self else { return }
+            let completion = self.onDismiss
+            self.clearPresentation()
+            completion?()
+        }
+    }
+
+    private func clearPresentation() {
+        restoreBillingContactFields?()
+        restoreBillingContactFields = nil
+        controller = nil
+        onResult = nil
+        paymentCompletion = nil
+        onDismiss = nil
+        isDismissing = false
     }
 }
 
 enum ApplePayResult {
     case failToPresent
-    case canceled
-    case didAuthorizePayment(token: String)
+    case didAuthorizePayment(token: String, billingContact: PKContact?)
 }
 
 extension ApplePayService: PKPaymentAuthorizationControllerDelegate {
     func paymentAuthorizationControllerDidFinish(_ controller: PKPaymentAuthorizationController) {
-        controller.dismiss {
-            if !self.wasAuthorizedPayment {
-                self.onApplePayResult?(.canceled)
-            }
-        }
+        guard self.controller === controller else { return }
+        completePayment(status: .failure)
+        dismiss(controller)
     }
 
     func paymentAuthorizationController(
@@ -107,9 +166,12 @@ extension ApplePayService: PKPaymentAuthorizationControllerDelegate {
         didAuthorizePayment payment: PKPayment,
         handler completion: @escaping (PKPaymentAuthorizationResult) -> Void
     ) {
+        guard self.controller === controller, !isDismissing, paymentCompletion == nil, let onResult else {
+            completion(PKPaymentAuthorizationResult(status: .failure, errors: nil))
+            return
+        }
         let token = String(decoding: payment.token.paymentData, as: UTF8.self)
-        wasAuthorizedPayment = true
         paymentCompletion = completion
-        onApplePayResult?(.didAuthorizePayment(token: token))
+        onResult(.didAuthorizePayment(token: token, billingContact: payment.billingContact))
     }
 }

@@ -7,6 +7,7 @@
 
 import Combine
 import PassKit
+import os
 
 protocol RootViewModelProtocol: ViewModel where ViewState == RootState, UserIntent == RootIntent {}
 
@@ -25,7 +26,7 @@ class RootViewModel: RootViewModelProtocol {
     @Injected var cardRemoveInteractor: CardRemoveInteractor?
     @Injected var cardExpiryFabric: CardExpiryFabric?
 
-    let applePayService = ApplePayService.shared
+    let applePayService = ApplePayService()
 
     let futureData: AnyPublisher<InitEvent, CoreError>
 
@@ -302,46 +303,11 @@ class RootViewModel: RootViewModelProtocol {
             }
         case .threeDSecureScreenIntent(.threeDSecure(let url)):
             payInteractor?.threeDSecureRedirectHandle(url: url)
-        case .paymentMethodsScreenIntent(.payWithApplePay(customerFields: let fieldValues)):
-            if applePayService.isAvailable {
-                applePayService.onApplePayResult = { [weak self] result in
-                    guard let self = self else { return }
-                    switch result {
-                    case .failToPresent:
-                        self.state.alertModel = .InfoError(.failedToPresentApplePay, onClose: nil)
-                    case .canceled:
-                        break
-                    case .didAuthorizePayment(token: let token):
-                        var request: PayRequest?
-                        if self.state.paymentOptions.action == .Sale {
-                            request = self.payRequestFactory?.createApplePaySaleRequest(
-                                token: token,
-                                recipientInfo: self.state.paymentOptions.recipientInfo
-                            )
-                        } else if self.state.paymentOptions.action == .Auth {
-                            request = self.payRequestFactory?.createApplePayAuthRequest(
-                                token: token,
-                                recipientInfo: self.state.paymentOptions.recipientInfo
-                            )
-                        } else if self.state.paymentOptions.action == .Verify {
-                            request = self.payRequestFactory?.createVerifyApplePayRequest(token: token)
-                        }
-                        
-                        guard let request = request else { return }
-
-                        self.execute(payRequest: request, customerFields: fieldValues)
-                    }
-                }
-                if let request = self.state.paymentOptions.pkPaymentRequest {
-                    applePayService.presentPayment(with: request)
-                } else if let request = applePayService.createRequest(with: self.state.paymentOptions) {
-                    applePayService.presentPayment(with: request)
-                } else {
-                    self.state.alertModel = .InfoError(.failedApplePayRequestCreation, onClose: nil)
-                }
-            } else {
-                state.alertModel = .InfoError(.applePayUnsupported, onClose: nil)
-            }
+        case .paymentMethodsScreenIntent(.payWithApplePay(
+            customerFields: let fieldValues,
+            customerDataFields: let customerDataFields
+        )):
+            payWithApplePay(formValues: fieldValues, customerDataFields: customerDataFields)
         case .paymentMethodsScreenIntent(.payAPS(let method)):
             state.apsPaymentMethod = method
         case .apsScreenIntent(.executePayment(let event)):
@@ -360,6 +326,60 @@ class RootViewModel: RootViewModelProtocol {
                     state.savedValues[currentMethod] = FormData(customerFieldValues: customerFieldValues.skipEmpty())
                 }
             }
+        }
+    }
+
+    private func payWithApplePay(formValues: [FieldValue], customerDataFields: ApplePayCustomerFields) {
+        guard applePayService.isAvailable else {
+            state.alertModel = .InfoError(.applePayUnsupported, onClose: nil)
+            return
+        }
+        let options = state.paymentOptions
+        guard let method = state.currentPaymentMethod, method.methodType == .applePay,
+              let request = applePayService.createRequest(with: options) else {
+            state.alertModel = .InfoError(.failedApplePayRequestCreation, onClose: nil)
+            return
+        }
+
+        applePayService.presentPayment(with: request, requiredBillingContactFields: customerDataFields.requiredBillingContactFields) {
+            [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failToPresent:
+                self.state.alertModel = .InfoError(.failedToPresentApplePay, onClose: nil)
+            case let .didAuthorizePayment(token, billingContact):
+                let values = customerDataFields.mergedValues(
+                    contact: billingContact,
+                    formValues: formValues,
+                    additionalFields: options.uiAdditionalFields
+                )
+                let errors = customerDataFields.validationErrors(for: values)
+                guard errors.isEmpty else {
+                    self.applePayService.completePayment(status: .failure, errors: errors)
+                    return
+                }
+
+                guard let request = self.applePayRequest(token: token, options: options), self.payInteractor != nil else {
+                    self.applePayService.failAndDismiss { [weak self] in
+                        self?.state.alertModel = .InfoError(.failedApplePayRequestCreation, onClose: nil)
+                    }
+                    return
+                }
+                self.execute(payRequest: request, customerFields: values, isApplePay: true)
+            }
+        }
+    }
+
+    private func applePayRequest(token: String, options: PaymentOptions) -> PayRequest? {
+        switch options.action {
+        case .Sale:
+            return payRequestFactory?.createApplePaySaleRequest(token: token, recipientInfo: options.recipientInfo)
+        case .Auth:
+            return payRequestFactory?.createApplePayAuthRequest(token: token, recipientInfo: options.recipientInfo)
+        case .Verify:
+            return payRequestFactory?.createVerifyApplePayRequest(token: token)
+        case .Tokenize:
+            return nil
         }
     }
 
@@ -382,7 +402,12 @@ class RootViewModel: RootViewModelProtocol {
         }
     }
 
-    private func execute(payRequest request: PayRequest, customerFields: [FieldValue], isLoading: Bool = true) {
+    private func execute(
+        payRequest request: PayRequest,
+        customerFields: [FieldValue],
+        isLoading: Bool = true,
+        isApplePay: Bool = false
+    ) {
         guard let payInteractor = payInteractor else {
             return
         }
@@ -396,10 +421,26 @@ class RootViewModel: RootViewModelProtocol {
                 guard let self = self else { return }
                 debugPrint("\(type(of: self)) received error")
                 if case let .failure(error) = completion {
-                    self.applePayService.paymentCompletion?(PKPaymentAuthorizationResult(status: PKPaymentAuthorizationStatus.failure, errors: nil))
-                    self.state.alertModel = .FinalError(error, onClose: {
-                        self.onFlowFinished(.withError(error))
-                    })
+                    let canReturnToMethods = request.isPaymentRestore && error.code == .paymentNotFound
+                    let action = canReturnToMethods ? "return_to_methods" : "fatal_error"
+                    if canReturnToMethods {
+                        self.state = modifiedCopy(of: self.state) {
+                            $0.isLoading = false
+                            $0.payment = nil
+                            $0.request = nil
+                        }
+                        return
+                    }
+                    let showError: () -> Void = { [weak self] in
+                        self?.state.alertModel = .FinalError(error, onClose: { [weak self] in
+                            self?.onFlowFinished(.withError(error))
+                        })
+                    }
+                    if isApplePay {
+                        self.applePayService.failAndDismiss(then: showError)
+                    } else {
+                        showError()
+                    }
                 }
             }, receiveValue: { [weak self] payEvent in
                 guard let self = self else { return }
@@ -409,9 +450,19 @@ class RootViewModel: RootViewModelProtocol {
                     if customerFields.visibleCustomerFields.isEmpty {
                         payInteractor.sendCustomerFields(fieldsValues: [])
                     } else {
-                        self.state = modifiedCopy(of: self.state) {
-                            $0.isLoading = false
-                            $0.customerFields = customerFields
+                        let showCustomerFields = { [weak self] in
+                            guard let self else { return }
+                            self.state = modifiedCopy(of: self.state) {
+                                $0.isLoading = false
+                                $0.customerFields = customerFields
+                                // After the Apple Pay sheet closes, submit fields through sendCustomerFields.
+                                if isApplePay { $0.request = nil }
+                            }
+                        }
+                        if isApplePay {
+                            self.applePayService.failAndDismiss(then: showCustomerFields)
+                        } else {
+                            showCustomerFields()
                         }
                     }
                 case .onClarificationFields(clarificationFields: let clarificationFields, payment: let payment):
@@ -487,7 +538,9 @@ class RootViewModel: RootViewModelProtocol {
                         )
                     }
                 case .onPaymentCreated:
-                    self.applePayService.paymentCompletion?(PKPaymentAuthorizationResult(status: PKPaymentAuthorizationStatus.success, errors: nil))
+                    if isApplePay {
+                        self.applePayService.completePayment(status: .success)
+                    }
                 case .onStatusChanged(status: let status, payment: let payment):
                     debugPrint("\(type(of: self)) received onStatusChanged with status=\(status)")
                     self.state = modifiedCopy(of: self.state) {
