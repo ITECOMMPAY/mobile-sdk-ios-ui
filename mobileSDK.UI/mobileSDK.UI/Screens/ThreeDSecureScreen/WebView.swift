@@ -31,7 +31,7 @@ struct WebView: UIViewRepresentable, Equatable {
     let didFinish: (_ url: String?) -> Void
     var onEvent: ((String) -> Void)? = nil
     var isThreeDSecure = false
-    var onProcessTerminated: ((_ webContentLost: Bool) -> Void)? = nil
+    var onProcessTerminated: ((_ hasLiveWebView: Bool) -> Void)? = nil
     var onReturnFromBackground: (() -> Void)? = nil
 
     // MARK: - Functions
@@ -204,7 +204,7 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 }
 
 final class WebViewPopupContainer: UIStackView {
-    var onProcessTerminated: ((_ webContentLost: Bool) -> Void)?
+    var onProcessTerminated: ((_ hasLiveWebView: Bool) -> Void)?
     var onReturnFromBackground: (() -> Void)?
 
     private let primaryWebView: WKWebView
@@ -286,7 +286,7 @@ final class WebViewPopupContainer: UIStackView {
 
     func closePopup(_ popup: WKWebView) {
         if removePopup(popup), primaryWebContentLost && popups.isEmpty {
-            onProcessTerminated?(true)
+            onProcessTerminated?(false)
         }
     }
 
@@ -300,15 +300,10 @@ final class WebViewPopupContainer: UIStackView {
         if webView === primaryWebView {
             guard !primaryWebContentLost else { return }
             primaryWebContentLost = true
-            if popups.isEmpty {
-                onProcessTerminated?(true)
-            }
-        } else {
-            let wasVisible = webView === visibleWebView
-            if removePopup(webView), wasVisible {
-                onProcessTerminated?(primaryWebContentLost && popups.isEmpty)
-            }
+        } else if !removePopup(webView) {
+            return
         }
+        onProcessTerminated?(!primaryWebContentLost || !popups.isEmpty)
     }
 
     private func removePopup(_ popup: WKWebView) -> Bool {

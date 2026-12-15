@@ -304,8 +304,10 @@ class RootViewModel: RootViewModelProtocol {
         case .threeDSecureScreenIntent(.threeDSecure(let id, let url)):
             guard state.currentScreen == .threeDSecurePage, state.threeDSecurePageState?.id == id else { return }
             payInteractor?.threeDSecureRedirectHandle(url: url)
-        case .threeDSecureScreenIntent(.resumeStatus(let id, let webContentLost)):
-            resumeThreeDSStatus(for: id, webContentLost: webContentLost)
+        case .threeDSecureScreenIntent(.webContentTerminated(let id, let hasLiveWebView)):
+            resumeThreeDSStatus(for: id, progress: hasLiveWebView ? .recoveringWithWebView : .waitingForResult)
+        case .threeDSecureScreenIntent(.returnedFromBackground(let id)):
+            resumeThreeDSStatus(for: id)
         case .paymentMethodsScreenIntent(.payWithApplePay(
             customerFields: let fieldValues,
             customerDataFields: let customerDataFields
@@ -405,13 +407,13 @@ class RootViewModel: RootViewModelProtocol {
         }
     }
 
-    private func resumeThreeDSStatus(for id: UUID, webContentLost: Bool) {
+    private func resumeThreeDSStatus(for id: UUID, progress: ThreeDSecurePageState.Progress? = nil) {
         guard state.currentScreen == .threeDSecurePage,
               var page = state.threeDSecurePageState, page.id == id, page.isChallenge,
               let payInteractor else { return }
 
-        if webContentLost, !page.isRecovering {
-            page.isRecovering = true
+        if let progress, page.progress != .waitingForResult, page.progress != progress {
+            page.progress = progress
             state.threeDSecurePageState = page
         }
         payInteractor.continueCheckStatus()
@@ -569,8 +571,10 @@ class RootViewModel: RootViewModelProtocol {
                         $0.isTryAgain = status.isTryAgain
                     }
                 case .onThreeDSecureRedirectComplete:
-                    self.state = modifiedCopy(of: self.state) {
-                        $0.isLoading = true
+                    if self.state.currentScreen == .threeDSecurePage, self.state.threeDSecurePageState?.isChallenge == true {
+                        self.state.threeDSecurePageState?.progress = .waitingForResult
+                    } else {
+                        self.state.isLoading = true
                     }
                 }
             })

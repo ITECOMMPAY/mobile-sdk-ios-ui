@@ -143,10 +143,16 @@ enum FinalPaymentState {
 }
 
 struct ThreeDSecurePageState {
+    enum Progress {
+        case challenge
+        case recoveringWithWebView
+        case waitingForResult
+    }
+
     let id = UUID()
     var threeDSecurePage: ThreeDSecurePage?
     var isCascading: Bool = false
-    var isRecovering = false
+    var progress: Progress = .challenge
 
     var isChallenge: Bool {
         let type = threeDSecurePage?.type

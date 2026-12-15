@@ -14,6 +14,9 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
     @State var isLoading = false
 
     var body: some View {
+        let progress = viewModel.state.threeDSecurePageState?.progress
+        let isWaitingForResult = progress == .waitingForResult
+
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Spacer()
@@ -23,16 +26,27 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
                 .accessibilitySortPriority(-1)
             }
             .padding(UIScheme.dimension.largeSpacing)
-            if viewModel.state.threeDSecurePageState?.isRecovering == true {
+            if progress == .recoveringWithWebView {
                 ProgressView(L.title_loading_screen.string)
                     .tint(UIScheme.color.brandPrimary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                webView
-                    .opacity(isLoading ? 0 : 1)
-                    .overlay(loader)
                     .frame(maxWidth: .infinity)
+                    .padding(.bottom, UIScheme.dimension.largeSpacing)
             }
+
+            // Keep the scene observer attached while waiting for the current payment result.
+            webView
+                .opacity(isLoading || isWaitingForResult ? 0 : 1)
+                .allowsHitTesting(!isWaitingForResult)
+                .accessibilityHidden(isWaitingForResult)
+                .overlay(Group {
+                    if isWaitingForResult {
+                        ProgressView(L.title_loading_screen.string)
+                            .tint(UIScheme.color.brandPrimary)
+                    } else {
+                        loader
+                    }
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -56,11 +70,11 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
                     }
                 },
                 isThreeDSecure: true,
-                onProcessTerminated: { webContentLost in
-                    viewModel.dispatch(intent: .resumeStatus(id: page.id, webContentLost: webContentLost))
+                onProcessTerminated: { hasLiveWebView in
+                    viewModel.dispatch(intent: .webContentTerminated(id: page.id, hasLiveWebView: hasLiveWebView))
                 },
                 onReturnFromBackground: {
-                    viewModel.dispatch(intent: .resumeStatus(id: page.id, webContentLost: false))
+                    viewModel.dispatch(intent: .returnedFromBackground(id: page.id))
                 }
             )
             .equatable()
@@ -86,7 +100,8 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
 enum ThreeDSecureScreenIntent {
     case close
     case threeDSecure(id: UUID, url: String)
-    case resumeStatus(id: UUID, webContentLost: Bool)
+    case webContentTerminated(id: UUID, hasLiveWebView: Bool)
+    case returnedFromBackground(id: UUID)
 }
 
 protocol ThreeDSecureScreenState {
