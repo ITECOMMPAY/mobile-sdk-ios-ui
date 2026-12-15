@@ -142,13 +142,15 @@ enum FinalPaymentState {
     case Success
 }
 
-struct ThreeDSecurePageState: Equatable {
+struct ThreeDSecurePageState {
+    let id = UUID()
     var threeDSecurePage: ThreeDSecurePage?
     var isCascading: Bool = false
+    var isRecovering = false
 
-    static func == (lhs: ThreeDSecurePageState, rhs: ThreeDSecurePageState) -> Bool {
-        return lhs.isCascading == rhs.isCascading &&
-        lhs.threeDSecurePage?.loadUrl == rhs.threeDSecurePage?.loadUrl
+    var isChallenge: Bool {
+        let type = threeDSecurePage?.type
+        return type == .THREE_DS_1 || type == .THREE_DS_2_CHALLENGE
     }
 }
 

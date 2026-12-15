@@ -23,10 +23,16 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
                 .accessibilitySortPriority(-1)
             }
             .padding(UIScheme.dimension.largeSpacing)
-            webView
-                .opacity(isLoading ? 0 : 1)
-                .overlay(loader)
-                .frame(maxWidth: .infinity)
+            if viewModel.state.threeDSecurePageState?.isRecovering == true {
+                ProgressView(L.title_loading_screen.string)
+                    .tint(UIScheme.color.brandPrimary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                webView
+                    .opacity(isLoading ? 0 : 1)
+                    .overlay(loader)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .onAppear {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -35,17 +41,30 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
 
     @ViewBuilder
     var webView: some View {
-        if let threeDSecurePage = self.viewModel.state.threeDSecurePageState?.threeDSecurePage,
+        if let page = viewModel.state.threeDSecurePageState,
+           let threeDSecurePage = page.threeDSecurePage,
            let content = threeDSecurePage.content,
            let loadUrl = threeDSecurePage.loadUrl,
            let baseURL = URL(string: loadUrl) {
-            WebView(task: .loadHTMLString(html: content, baseURL: baseURL)) { url in
-                isLoading = threeDSecurePage.type == .THREE_DS_2_FRICTIONLESS
-                
-                if let url = url {
-                    viewModel.dispatch(intent: .threeDSecure(url))
+            WebView(
+                task: .loadHTMLString(html: content, baseURL: baseURL),
+                didFinish: { url in
+                    isLoading = threeDSecurePage.type == .THREE_DS_2_FRICTIONLESS
+
+                    if let url = url {
+                        viewModel.dispatch(intent: .threeDSecure(id: page.id, url: url))
+                    }
+                },
+                isThreeDSecure: true,
+                onProcessTerminated: { webContentLost in
+                    viewModel.dispatch(intent: .resumeStatus(id: page.id, webContentLost: webContentLost))
+                },
+                onReturnFromBackground: {
+                    viewModel.dispatch(intent: .resumeStatus(id: page.id, webContentLost: false))
                 }
-            }.equatable()
+            )
+            .equatable()
+            .id(page.id)
         } else {
             Spacer()
         }
@@ -66,7 +85,8 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
 
 enum ThreeDSecureScreenIntent {
     case close
-    case threeDSecure(String)
+    case threeDSecure(id: UUID, url: String)
+    case resumeStatus(id: UUID, webContentLost: Bool)
 }
 
 protocol ThreeDSecureScreenState {

@@ -7,7 +7,6 @@
 
 import Combine
 import PassKit
-import os
 
 protocol RootViewModelProtocol: ViewModel where ViewState == RootState, UserIntent == RootIntent {}
 
@@ -150,6 +149,7 @@ class RootViewModel: RootViewModelProtocol {
                 guard let self = self else { return }
                 
                 self.cancellables.forEach {  $0.cancel() }
+                self.state.threeDSecurePageState = nil
                 
                 switch self.state.finalPaymentState {
                 case .Success: self.onFlowFinished(.success(self.state.payment))
@@ -301,8 +301,11 @@ class RootViewModel: RootViewModelProtocol {
                 $0.customerFields = nil
                 $0.clarificationFields = nil
             }
-        case .threeDSecureScreenIntent(.threeDSecure(let url)):
+        case .threeDSecureScreenIntent(.threeDSecure(let id, let url)):
+            guard state.currentScreen == .threeDSecurePage, state.threeDSecurePageState?.id == id else { return }
             payInteractor?.threeDSecureRedirectHandle(url: url)
+        case .threeDSecureScreenIntent(.resumeStatus(let id, let webContentLost)):
+            resumeThreeDSStatus(for: id, webContentLost: webContentLost)
         case .paymentMethodsScreenIntent(.payWithApplePay(
             customerFields: let fieldValues,
             customerDataFields: let customerDataFields
@@ -402,6 +405,18 @@ class RootViewModel: RootViewModelProtocol {
         }
     }
 
+    private func resumeThreeDSStatus(for id: UUID, webContentLost: Bool) {
+        guard state.currentScreen == .threeDSecurePage,
+              var page = state.threeDSecurePageState, page.id == id, page.isChallenge,
+              let payInteractor else { return }
+
+        if webContentLost, !page.isRecovering {
+            page.isRecovering = true
+            state.threeDSecurePageState = page
+        }
+        payInteractor.continueCheckStatus()
+    }
+
     private func execute(
         payRequest request: PayRequest,
         customerFields: [FieldValue],
@@ -422,7 +437,6 @@ class RootViewModel: RootViewModelProtocol {
                 debugPrint("\(type(of: self)) received error")
                 if case let .failure(error) = completion {
                     let canReturnToMethods = request.isPaymentRestore && error.code == .paymentNotFound
-                    let action = canReturnToMethods ? "return_to_methods" : "fatal_error"
                     if canReturnToMethods {
                         self.state = modifiedCopy(of: self.state) {
                             $0.isLoading = false
@@ -472,6 +486,7 @@ class RootViewModel: RootViewModelProtocol {
                         $0.payment = payment
                         $0.request = nil
                         $0.clarificationFields = clarificationFields
+                        $0.threeDSecurePageState = nil
                     }
                 case .onThreeDSecure(page: let threeDSecurePage, isCascading: let isCascading, payment: let payment):
                     debugPrint("\(type(of: self)) received onThreeDSecure isCascading: \(isCascading)")
@@ -488,6 +503,7 @@ class RootViewModel: RootViewModelProtocol {
                     debugPrint("\(type(of: self)) received onCompleteWithDecline")
 
                     guard !self.state.hideDeclineScreen || isTryAgain else {
+                        self.state.threeDSecurePageState = nil
                         self.cancellables.forEach {  $0.cancel() }
                         self.onFlowFinished(.decline(payment))
 
@@ -516,6 +532,7 @@ class RootViewModel: RootViewModelProtocol {
                     debugPrint("\(type(of: self)) received onCompleteWithSuccess")
 
                     guard !self.state.hideSuccessScreen else {
+                        self.state.threeDSecurePageState = nil
                         self.cancellables.forEach {  $0.cancel() }
                         self.onFlowFinished(.success(payment))
 
@@ -527,6 +544,7 @@ class RootViewModel: RootViewModelProtocol {
                         $0.isLoading = false
                         $0.request = nil
                         $0.finalPaymentState = .Success
+                        $0.threeDSecurePageState = nil
                     }
                     
                     if self.state.paymentOptions.action == .Tokenize {

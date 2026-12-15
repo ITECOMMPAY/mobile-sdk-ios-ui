@@ -66,4 +66,8 @@ extension PayInteractorWrapper: mobileSDK_UI.PayInteractor {
     func threeDSecureRedirectHandle(url: String) {
         payInteractor?.threeDSecureRedirectHandle(url: url)
     }
+
+    func continueCheckStatus() {
+        payInteractor?.continueCheckStatus()
+    }
 }
