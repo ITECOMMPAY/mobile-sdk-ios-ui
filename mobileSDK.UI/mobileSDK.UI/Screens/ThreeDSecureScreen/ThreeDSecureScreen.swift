@@ -75,6 +75,9 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
                 },
                 onReturnFromBackground: {
                     viewModel.dispatch(intent: .returnedFromBackground(id: page.id))
+                },
+                onBankAppOpenFailure: { failure in
+                    viewModel.dispatch(intent: .bankAppOpenFailed(id: page.id, failure: failure))
                 }
             )
             .equatable()
@@ -102,6 +105,7 @@ enum ThreeDSecureScreenIntent {
     case threeDSecure(id: UUID, url: String)
     case webContentTerminated(id: UUID, hasLiveWebView: Bool)
     case returnedFromBackground(id: UUID)
+    case bankAppOpenFailed(id: UUID, failure: BankAppSwitch.OpenFailure)
 }
 
 protocol ThreeDSecureScreenState {

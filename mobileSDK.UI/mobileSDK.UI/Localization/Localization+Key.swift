@@ -67,6 +67,7 @@ public enum L: String {
     case title_payment_date
     // MARK: - Текст из Mapped messages"
     case button_try_again
+    case message_bank_app_open_failed
     case complete_field_payment_vat_operation_amount
     case complete_field_payment_vat_operation_currency
     case complete_field_payment_vat_operation_rate

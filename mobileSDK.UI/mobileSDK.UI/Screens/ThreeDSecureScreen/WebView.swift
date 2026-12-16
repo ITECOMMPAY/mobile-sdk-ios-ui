@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import WebKit
 import os
 
@@ -33,6 +34,7 @@ struct WebView: UIViewRepresentable, Equatable {
     var isThreeDSecure = false
     var onProcessTerminated: ((_ hasLiveWebView: Bool) -> Void)? = nil
     var onReturnFromBackground: (() -> Void)? = nil
+    var onBankAppOpenFailure: ((BankAppSwitch.OpenFailure) -> Void)? = nil
 
     // MARK: - Functions
 
@@ -60,12 +62,14 @@ struct WebView: UIViewRepresentable, Equatable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.didFinish = didFinish
+        context.coordinator.bankAppSwitch?.didFailToOpen = onBankAppOpenFailure ?? { _ in }
         context.coordinator.popupContainer?.onProcessTerminated = onProcessTerminated
         context.coordinator.popupContainer?.onReturnFromBackground = onReturnFromBackground
         context.coordinator.load(task)
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: WebViewCoordinator) {
+        coordinator.bankAppSwitch?.reset()
         coordinator.popupContainer?.onProcessTerminated = nil
         coordinator.popupContainer?.onReturnFromBackground = nil
         coordinator.popupContainer?.closeAllPopups()
@@ -76,14 +80,22 @@ struct WebView: UIViewRepresentable, Equatable {
 }
 
 final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
-    init(isThreeDSecure: Bool, didFinish: @escaping (String?) -> Void, onEvent: ((String) -> Void)?) {
+    init(isThreeDSecure: Bool, didFinish: @escaping (String?) -> Void, onEvent: ((String) -> Void)?,
+         bankAppSwitch: BankAppSwitch? = nil) {
         self.isThreeDSecure = isThreeDSecure
         self.didFinish = didFinish
         self.onEvent = onEvent
+        // No bank routes are enabled until the ACS-to-app contract is confirmed.
+        self.bankAppSwitch = isThreeDSecure ? (bankAppSwitch ?? BankAppSwitch(
+            routes: [], opener: { url, options, completion in
+                UIApplication.shared.open(url, options: options, completionHandler: completion)
+            }, didFailToOpen: { _ in }
+        )) : nil
     }
 
     weak var primaryWebView: WKWebView?
     weak var popupContainer: WebViewPopupContainer?
+    let bankAppSwitch: BankAppSwitch?
     var didFinish: (_ url: String?) -> Void
 
     private let isThreeDSecure: Bool
@@ -96,6 +108,7 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         if isThreeDSecure {
             guard loadedTask != task else { return }
             loadedTask = task
+            bankAppSwitch?.reset()
             popupContainer?.closeAllPopups()
         } else {
             webView.loadHTMLString("", baseURL: nil)
@@ -115,7 +128,19 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: ((WKNavigationActionPolicy) -> Void)) {
         if isThreeDSecure {
             logNavigationAction(navigationAction, in: webView, stage: "policy")
-            decisionHandler(.allow)
+            guard let bankAppSwitch else {
+                decisionHandler(.cancel)
+                return
+            }
+            switch bankAppSwitch.decision(for: navigationAction) {
+            case .web:
+                decisionHandler(.allow)
+            case .cancel:
+                decisionHandler(.cancel)
+            case .open(let attempt):
+                decisionHandler(.cancel)
+                bankAppSwitch.open(attempt)
+            }
             return
         }
 
@@ -133,6 +158,17 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         guard let popupContainer, let url = navigationAction.request.url else { return nil }
+        if let bankAppSwitch {
+            switch bankAppSwitch.decision(for: navigationAction) {
+            case .web:
+                break
+            case .cancel:
+                return nil
+            case .open(let attempt):
+                bankAppSwitch.open(attempt)
+                return nil
+            }
+        }
         let scheme = url.scheme?.lowercased()
         let isSupportedWebPopup = scheme == "https" || scheme == "http" || url.absoluteString == "about:blank"
         logNavigationAction(
@@ -199,6 +235,112 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "EcpMobileSDK", let messageBody = message.body as? String {
             onEvent?(messageBody)
+        }
+    }
+}
+
+@MainActor
+final class BankAppSwitch {
+    struct Route: Hashable {
+        let acsHost: String
+        let destinationScheme: String
+        let destinationHost: String
+        let destinationPath: String
+    }
+
+    struct Attempt {
+        let route: Route
+        let url: URL
+
+        var universalLinksOnly: Bool { route.destinationScheme == "https" }
+    }
+
+    struct OpenFailure: Identifiable {
+        let id = UUID()
+        let retry: () -> Void
+    }
+
+    enum Decision {
+        case web
+        case cancel
+        case open(Attempt)
+    }
+
+    typealias Opener = (URL, [UIApplication.OpenExternalURLOptionsKey: Any], @escaping (Bool) -> Void) -> Void
+
+    private let routes: [Route]
+    private let opener: Opener
+    var didFailToOpen: (OpenFailure) -> Void
+    private var attempted = Set<Route>()
+    private var failedAttempts: [Route: UUID] = [:]
+    private var generation = UUID()
+    private(set) var blockedBankNavigations = 0
+    private(set) var blockedNonWebNavigations = 0
+
+    init(routes: [Route], opener: @escaping Opener, didFailToOpen: @escaping (OpenFailure) -> Void) {
+        self.routes = routes
+        self.opener = opener
+        self.didFailToOpen = didFailToOpen
+    }
+
+    func decision(for action: WKNavigationAction) -> Decision {
+        guard let url = action.request.url,
+              let destination = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = destination.scheme?.lowercased() else { return .cancel }
+
+        let host = destination.host?.lowercased()
+        let origin = action.sourceFrame.securityOrigin
+        let isTopLevel = action.sourceFrame.isMainFrame && action.targetFrame?.isMainFrame != false
+        let isTrustedSource = isTopLevel && origin.protocol == "https" && (origin.port == 0 || origin.port == 443)
+        let isTrustedDestination = destination.user == nil
+            && destination.password == nil
+            && (destination.port == nil || (scheme == "https" && destination.port == 443))
+
+        let matchingDestinations = routes.filter { $0.destinationScheme == scheme && $0.destinationHost == host }
+        if !matchingDestinations.isEmpty {
+            guard isTrustedSource, isTrustedDestination,
+                  let route = matchingDestinations.first(where: {
+                      $0.acsHost == origin.host.lowercased() && $0.destinationPath == destination.percentEncodedPath
+                  }) else {
+                blockedBankNavigations += 1
+                return .cancel
+            }
+            return .open(Attempt(route: route, url: url))
+        }
+
+        // Ordinary web navigation is still owned by WebKit.
+        switch scheme {
+        case "http", "https", "about", "data", "blob":
+            return .web
+        default:
+            blockedNonWebNavigations += 1
+            return .cancel
+        }
+    }
+
+    func reset() {
+        attempted.removeAll()
+        failedAttempts.removeAll()
+        generation = UUID()
+    }
+
+    func open(_ attempt: Attempt) {
+        guard attempted.insert(attempt.route).inserted else { return }
+        let options: [UIApplication.OpenExternalURLOptionsKey: Any] =
+            attempt.universalLinksOnly ? [.universalLinksOnly: true] : [:]
+        let currentGeneration = generation
+        opener(attempt.url, options) { [weak self] opened in
+            guard let self, self.generation == currentGeneration else { return }
+            guard !opened else { return }
+            let failureID = UUID()
+            self.failedAttempts[attempt.route] = failureID
+            self.didFailToOpen(OpenFailure(retry: { [weak self] in
+                guard let self, self.generation == currentGeneration,
+                      self.failedAttempts[attempt.route] == failureID else { return }
+                self.failedAttempts.removeValue(forKey: attempt.route)
+                self.attempted.remove(attempt.route)
+                self.open(attempt)
+            }))
         }
     }
 }

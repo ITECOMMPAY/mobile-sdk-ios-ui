@@ -308,6 +308,12 @@ class RootViewModel: RootViewModelProtocol {
             resumeThreeDSStatus(for: id, progress: hasLiveWebView ? .recoveringWithWebView : .waitingForResult)
         case .threeDSecureScreenIntent(.returnedFromBackground(let id)):
             resumeThreeDSStatus(for: id)
+        case .threeDSecureScreenIntent(.bankAppOpenFailed(let id, let failure)):
+            guard canRetryBankApp(for: id), state.alertModel == nil else { return }
+            state.alertModel = .BankAppOpenFailure(pageID: id, retry: { [weak self] in
+                guard self?.canRetryBankApp(for: id) == true else { return }
+                failure.retry()
+            })
         case .paymentMethodsScreenIntent(.payWithApplePay(
             customerFields: let fieldValues,
             customerDataFields: let customerDataFields
@@ -405,6 +411,12 @@ class RootViewModel: RootViewModelProtocol {
         } else {
             execute(payRequest: request, customerFields: customerFields)
         }
+    }
+
+    private func canRetryBankApp(for id: UUID) -> Bool {
+        guard state.currentScreen == .threeDSecurePage,
+              let page = state.threeDSecurePageState else { return false }
+        return page.id == id && page.isChallenge && page.progress != .waitingForResult
     }
 
     private func resumeThreeDSStatus(for id: UUID, progress: ThreeDSecurePageState.Progress? = nil) {

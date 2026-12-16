@@ -21,7 +21,14 @@ struct RootState {
     var availablePaymentMethods: [PaymentMethod]?
     var paymentOptions: PaymentOptions
     var finalPaymentState: FinalPaymentState?
-    var threeDSecurePageState: ThreeDSecurePageState?
+    var threeDSecurePageState: ThreeDSecurePageState? {
+        didSet {
+            if case .BankAppOpenFailure(let id, _) = alertModel,
+               threeDSecurePageState?.id != id || threeDSecurePageState?.progress == .waitingForResult {
+                alertModel = nil
+            }
+        }
+    }
     var apsPaymentMethod: PaymentMethod?
     var savedValues: [PaymentMethodsListEntity: FormData]
     var request: PayRequest? = nil
@@ -47,6 +54,7 @@ enum AlertModel {
     case CloseWarning(confirmClose: Action?)
     /// Notification of tokenization completion
     case TokenizeResult(message: String, onClose: Action?)
+    case BankAppOpenFailure(pageID: UUID, retry: Action)
 }
 
 // MARK: - Computed properties

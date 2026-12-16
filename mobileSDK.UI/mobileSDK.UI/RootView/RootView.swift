@@ -39,6 +39,17 @@ struct RootView<ViewModel: RootViewModelProtocol>: View, ViewWithViewModel {
                         confirmClose?()
                     })
                 )
+            case .BankAppOpenFailure(_, let retry):
+                return Alert(
+                    title: Text(L.message_bank_app_open_failed.string),
+                    primaryButton: .default(Text(L.button_try_again.string)) {
+                        viewModel.dispatch(intent: .alertClosed)
+                        retry()
+                    },
+                    secondaryButton: .cancel(Text(L.button_close.string)) {
+                        viewModel.dispatch(intent: .alertClosed)
+                    }
+                )
             case .TokenizeResult(let message, let onClose):
                 return Alert(
                     title: Text(message),
