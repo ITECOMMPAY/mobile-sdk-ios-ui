@@ -8,13 +8,6 @@
 import SwiftUI
 import UIKit
 import WebKit
-import os
-
-#if DEBUG
-extension Logger {
-    static let threeDSNavigation = Logger(subsystem: "com.ecommpay.sdk", category: "ThreeDSNavigation")
-}
-#endif
 
 enum WebViewTask: Equatable {
     case request(URLRequest)
@@ -127,7 +120,6 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: ((WKNavigationActionPolicy) -> Void)) {
         if isThreeDSecure {
-            logNavigationAction(navigationAction, in: webView, stage: "policy")
             guard let bankAppSwitch else {
                 decisionHandler(.cancel)
                 return
@@ -171,11 +163,6 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         }
         let scheme = url.scheme?.lowercased()
         let isSupportedWebPopup = scheme == "https" || scheme == "http" || url.absoluteString == "about:blank"
-        logNavigationAction(
-            navigationAction,
-            in: webView,
-            stage: isSupportedWebPopup ? "popup-create" : "popup-reject"
-        )
         guard isSupportedWebPopup else { return nil }
 
         let popup = WKWebView(frame: .zero, configuration: configuration)
@@ -183,45 +170,6 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         popup.uiDelegate = self
         popupContainer.showPopup(popup)
         return popup
-    }
-
-    private func logNavigationAction(_ action: WKNavigationAction, in webView: WKWebView, stage: String) {
-#if DEBUG
-        let url = action.request.url
-        let scheme = url?.scheme?.lowercased() ?? "unknown"
-        let host = url?.host?.lowercased() ?? "none"
-        let sourceHost = webView.url?.host?.lowercased() ?? "none"
-        let sourceView = webView === primaryWebView ? "main" : "popup"
-        let sourceFrame = action.sourceFrame.isMainFrame ? "main" : "iframe"
-        let targetFrame: String
-        if let target = action.targetFrame {
-            targetFrame = target.isMainFrame ? "main" : "iframe"
-        } else {
-            targetFrame = "new-window"
-        }
-
-        let navigationType: String
-        switch action.navigationType {
-        case .linkActivated:
-            navigationType = "link"
-        case .formSubmitted:
-            navigationType = "form"
-        case .backForward:
-            navigationType = "back-forward"
-        case .reload:
-            navigationType = "reload"
-        case .formResubmitted:
-            navigationType = "form-resubmitted"
-        case .other:
-            navigationType = "other"
-        @unknown default:
-            navigationType = "unknown"
-        }
-
-        Logger.threeDSNavigation.notice(
-            "stage=\(stage, privacy: .public) sourceView=\(sourceView, privacy: .public) sourceFrame=\(sourceFrame, privacy: .public) sourceHost=\(sourceHost, privacy: .public) targetFrame=\(targetFrame, privacy: .public) type=\(navigationType, privacy: .public) method=\(action.request.httpMethod ?? "unknown", privacy: .public) destinationScheme=\(scheme, privacy: .public) destinationHost=\(host, privacy: .public)"
-        )
-#endif
     }
 
     func webViewDidClose(_ webView: WKWebView) {

@@ -7,11 +7,8 @@
 
 import SwiftUI
 import EcommpaySDK
-import os
 
 struct MainScreen: View {
-    private static let completionLogger = Logger(subsystem: "com.ecommpay.sample", category: "payment-completion")
-    @State private var completionSessionID = UUID()
     @State var result: PaymentResult?
     @State var isPaymentPagePresented: Bool = false
     @State var paymentData: PaymentData = defaultPaymentData
@@ -400,8 +397,7 @@ struct MainScreen: View {
     @ViewBuilder
     var paymentPage: some View {
         if isPaymentPagePresented, let paymentOptions = paymentOptions {
-            sdk.getPaymentView(with: paymentOptions, completion: { [completionSessionID] in
-                Self.completionLogger.notice("completion session=\(completionSessionID.uuidString, privacy: .public) status=\($0.status.rawValue, privacy: .public)")
+            sdk.getPaymentView(with: paymentOptions, completion: {
                 result = $0
                 token = result?.payment?.token ?? ""
                 isPaymentPagePresented = false
@@ -413,9 +409,7 @@ struct MainScreen: View {
     
     func presentPaymentPage(action: PaymentOptions.ActionType) {
         self.action = action
-        sdk = Ecommpay(apiUrlString: apiHost, socketUrlString: socketHost)
-        completionSessionID = UUID()
-        Self.completionLogger.notice("start session=\(completionSessionID.uuidString, privacy: .public)")
+        sdk = overrideApiHosts ? Ecommpay(apiUrlString: apiHost, socketUrlString: socketHost) : Ecommpay()
         isPaymentPagePresented = true
         
         if simulateCrash {

@@ -28,9 +28,6 @@ class SDKInteractor {
 
     private var msdkSession: MSDKCoreSession?
 
-    /// completion that would be executed in merchant app on mSDK finish
-    internal var completionHandler: PaymentCompletion?
-
     // MARK: - Init
 
     init() {
@@ -89,8 +86,6 @@ class SDKInteractor {
         self.msdkSession = msdkSession
         setupDependency(with: msdkSession)
 
-        self.completionHandler = completion
-
         let delegateProxy = InitDelegateProxy()
 
         let view = ViewFactory.assembleRootView(
@@ -106,22 +101,24 @@ class SDKInteractor {
                 msdkSession.getInitInteractor().execute(request: initRequest, callback: delegate)
             })
         ) { [weak self] reason in
-            self?.msdkSession?.cancel()
-            viewController.dismiss(animated: true) { [weak self] in
+            guard let self, self.msdkSession === msdkSession else { return }
+            self.msdkSession = nil
+            msdkSession.cancel()
+            viewController.dismiss(animated: true) {
                 switch reason {
                 case .byUser:
-                    self?.completionHandler?(PaymentResult(status: .Cancelled, error: nil))
+                    completion?(PaymentResult(status: .Cancelled, error: nil))
                 case .withError(let coreError):
-                    self?.completionHandler?(PaymentResult(status: .Error, error: coreError))
+                    completion?(PaymentResult(status: .Error, error: coreError))
                 case .success(let payment):
-                    self?.completionHandler?(
+                    completion?(
                         PaymentResult(
                             status: .Success,
                             payment: (payment as? MsdkCorePaymentWrapper)?.coreType
                         )
                     )
                 case .decline(let payment):
-                    self?.completionHandler?(
+                    completion?(
                         PaymentResult(
                             status: .Decline,
                             payment: (payment as? MsdkCorePaymentWrapper)?.coreType
