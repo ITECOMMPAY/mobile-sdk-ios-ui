@@ -409,7 +409,7 @@ struct MainScreen: View {
     
     func presentPaymentPage(action: PaymentOptions.ActionType) {
         self.action = action
-        sdk = Ecommpay(apiUrlString: apiHost, socketUrlString: socketHost)
+        sdk = overrideApiHosts ? Ecommpay(apiUrlString: apiHost, socketUrlString: socketHost) : Ecommpay()
         isPaymentPagePresented = true
         
         if simulateCrash {

@@ -14,6 +14,9 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
     @State var isLoading = false
 
     var body: some View {
+        let progress = viewModel.state.threeDSecurePageState?.progress
+        let isWaitingForResult = progress == .waitingForResult
+
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Spacer()
@@ -23,10 +26,27 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
                 .accessibilitySortPriority(-1)
             }
             .padding(UIScheme.dimension.largeSpacing)
+            if progress == .recoveringWithWebView {
+                ProgressView(L.title_loading_screen.string)
+                    .tint(UIScheme.color.brandPrimary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, UIScheme.dimension.largeSpacing)
+            }
+
+            // Keep the scene observer attached while waiting for the current payment result.
             webView
-                .opacity(isLoading ? 0 : 1)
-                .overlay(loader)
-                .frame(maxWidth: .infinity)
+                .opacity(isLoading || isWaitingForResult ? 0 : 1)
+                .allowsHitTesting(!isWaitingForResult)
+                .accessibilityHidden(isWaitingForResult)
+                .overlay(Group {
+                    if isWaitingForResult {
+                        ProgressView(L.title_loading_screen.string)
+                            .tint(UIScheme.color.brandPrimary)
+                    } else {
+                        loader
+                    }
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -35,17 +55,33 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
 
     @ViewBuilder
     var webView: some View {
-        if let threeDSecurePage = self.viewModel.state.threeDSecurePageState?.threeDSecurePage,
+        if let page = viewModel.state.threeDSecurePageState,
+           let threeDSecurePage = page.threeDSecurePage,
            let content = threeDSecurePage.content,
            let loadUrl = threeDSecurePage.loadUrl,
            let baseURL = URL(string: loadUrl) {
-            WebView(task: .loadHTMLString(html: content, baseURL: baseURL)) { url in
-                isLoading = threeDSecurePage.type == .THREE_DS_2_FRICTIONLESS
-                
-                if let url = url {
-                    viewModel.dispatch(intent: .threeDSecure(url))
+            WebView(
+                task: .loadHTMLString(html: content, baseURL: baseURL),
+                didFinish: { url in
+                    isLoading = threeDSecurePage.type == .THREE_DS_2_FRICTIONLESS
+
+                    if let url = url {
+                        viewModel.dispatch(intent: .threeDSecure(id: page.id, url: url))
+                    }
+                },
+                isThreeDSecure: true,
+                onProcessTerminated: { hasLiveWebView in
+                    viewModel.dispatch(intent: .webContentTerminated(id: page.id, hasLiveWebView: hasLiveWebView))
+                },
+                onReturnFromBackground: {
+                    viewModel.dispatch(intent: .returnedFromBackground(id: page.id))
+                },
+                onBankAppOpenFailure: { failure in
+                    viewModel.dispatch(intent: .bankAppOpenFailed(id: page.id, failure: failure))
                 }
-            }.equatable()
+            )
+            .equatable()
+            .id(page.id)
         } else {
             Spacer()
         }
@@ -66,7 +102,10 @@ struct ThreeDSecureScreen<VM: ThreeDSecureScreenViewModelProtocol>: View, ViewWi
 
 enum ThreeDSecureScreenIntent {
     case close
-    case threeDSecure(String)
+    case threeDSecure(id: UUID, url: String)
+    case webContentTerminated(id: UUID, hasLiveWebView: Bool)
+    case returnedFromBackground(id: UUID)
+    case bankAppOpenFailed(id: UUID, failure: BankAppSwitch.OpenFailure)
 }
 
 protocol ThreeDSecureScreenState {

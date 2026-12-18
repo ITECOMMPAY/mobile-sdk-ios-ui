@@ -38,6 +38,8 @@ extension L {
         // MARK: - Dialog
         .button_ok: "OK",
         .button_cancel: "Cancel",
+        .button_try_again: "Try again",
+        .message_bank_app_open_failed: "Could not open the banking app. You can try again or return to the payment page.",
         // MARK: - Tokenize
         .button_tokenize: "Save Card",
         .button_proceed: "Continue",

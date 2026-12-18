@@ -12,6 +12,11 @@ public protocol PayInteractor {
     func sendCustomerFields(fieldsValues: [FieldValue])
     func sendClarificationFields(fieldsValues: [FieldValue])
     func threeDSecureRedirectHandle(url: String)
+    func continueCheckStatus()
+}
+
+public extension PayInteractor {
+    func continueCheckStatus() {}
 }
 
 public protocol PayRequest {

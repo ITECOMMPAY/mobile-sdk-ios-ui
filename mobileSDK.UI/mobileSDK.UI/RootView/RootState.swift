@@ -21,7 +21,14 @@ struct RootState {
     var availablePaymentMethods: [PaymentMethod]?
     var paymentOptions: PaymentOptions
     var finalPaymentState: FinalPaymentState?
-    var threeDSecurePageState: ThreeDSecurePageState?
+    var threeDSecurePageState: ThreeDSecurePageState? {
+        didSet {
+            if case .BankAppOpenFailure(let id, _) = alertModel,
+               threeDSecurePageState?.id != id || threeDSecurePageState?.progress == .waitingForResult {
+                alertModel = nil
+            }
+        }
+    }
     var apsPaymentMethod: PaymentMethod?
     var savedValues: [PaymentMethodsListEntity: FormData]
     var request: PayRequest? = nil
@@ -47,6 +54,7 @@ enum AlertModel {
     case CloseWarning(confirmClose: Action?)
     /// Notification of tokenization completion
     case TokenizeResult(message: String, onClose: Action?)
+    case BankAppOpenFailure(pageID: UUID, retry: Action)
 }
 
 // MARK: - Computed properties
@@ -142,13 +150,21 @@ enum FinalPaymentState {
     case Success
 }
 
-struct ThreeDSecurePageState: Equatable {
+struct ThreeDSecurePageState {
+    enum Progress {
+        case challenge
+        case recoveringWithWebView
+        case waitingForResult
+    }
+
+    let id = UUID()
     var threeDSecurePage: ThreeDSecurePage?
     var isCascading: Bool = false
+    var progress: Progress = .challenge
 
-    static func == (lhs: ThreeDSecurePageState, rhs: ThreeDSecurePageState) -> Bool {
-        return lhs.isCascading == rhs.isCascading &&
-        lhs.threeDSecurePage?.loadUrl == rhs.threeDSecurePage?.loadUrl
+    var isChallenge: Bool {
+        let type = threeDSecurePage?.type
+        return type == .THREE_DS_1 || type == .THREE_DS_2_CHALLENGE
     }
 }
 
