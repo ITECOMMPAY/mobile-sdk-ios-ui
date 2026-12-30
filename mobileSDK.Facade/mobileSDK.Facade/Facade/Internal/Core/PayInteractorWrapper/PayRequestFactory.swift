@@ -141,8 +141,20 @@ class PayRequestFactory: mobileSDK_UI.PayRequestFactory {
         return PayRequestWrapper(coreRequest: request)
     }
 
-    func createAPSSaleRequest(methodCode: String) -> mobileSDK_UI.PayRequest {
-        PayRequestWrapper(coreRequest: ApsSaleRequest(methodCode: methodCode))
+    func createAPSSaleRequest(
+        methodCode: String,
+        pageResult: mobileSDK_UI.ApsPageResult?
+    ) -> mobileSDK_UI.PayRequest {
+        let corePageResult: MsdkCore.ApsPageResult?
+        switch pageResult {
+        case .success: corePageResult = .success
+        case .fail: corePageResult = .fail
+        case .tryAgain: corePageResult = .tryAgain
+        case .none: corePageResult = nil
+        }
+        return PayRequestWrapper(
+            coreRequest: ApsSaleRequest(methodCode: methodCode, pageResult: corePageResult)
+        )
     }
 
     func createPaymentRestoreRequest(methodCode: String) -> mobileSDK_UI.PayRequest {

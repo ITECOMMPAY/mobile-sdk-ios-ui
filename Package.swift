@@ -40,6 +40,11 @@ let package = Package(
         .binaryTarget(
             name: "MsdkCore",
             path: "MSDKCore/MsdkCore.xcframework"
+        ),
+        .testTarget(
+            name: "mobileSDK_UITests",
+            dependencies: ["mobileSDK_UI"],
+            path: "mobileSDK.UI/mobileSDK.UITests"
         )
     ]
 )

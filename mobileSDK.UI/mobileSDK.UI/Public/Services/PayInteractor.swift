@@ -83,7 +83,7 @@ public protocol PayRequestFactory {
         recipientInfo: RecipientInfo?
     ) -> PayRequest
 
-    func createAPSSaleRequest(methodCode: String) -> PayRequest
+    func createAPSSaleRequest(methodCode: String, pageResult: ApsPageResult?) -> PayRequest
 
     func createPaymentRestoreRequest(methodCode: String) -> PayRequest
     
@@ -106,4 +106,10 @@ public protocol PayRequestFactory {
     func createVerifyApplePayRequest(
         token: String
     ) -> mobileSDK_UI.PayRequest
+}
+
+public extension PayRequestFactory {
+    func createAPSSaleRequest(methodCode: String) -> PayRequest {
+        createAPSSaleRequest(methodCode: methodCode, pageResult: nil)
+    }
 }

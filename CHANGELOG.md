@@ -10,3 +10,10 @@
 - Keep 3DS challenge popups within the payment screen and resume polling for the current payment after returning to the app or losing WebView content.
 - Deliver the payment result to the completion handler associated with its session.
 - Bundle Core 0.14.5.
+
+## 4.1.3
+
+- Support Payment Page v5 APS WebView bridge events (`success`, `fail`, `try_again`) with origin validation and single-completion handling.
+- Clear APS state and preserve saved cards when retrying after a declined APS payment.
+- Restore final payments even when the payment method is unavailable and expose `Payment.resultCode`.
+- Bundle Core 0.14.6.

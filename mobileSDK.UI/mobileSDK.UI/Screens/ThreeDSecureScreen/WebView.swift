@@ -16,14 +16,15 @@ enum WebViewTask: Equatable {
 
 struct WebView: UIViewRepresentable, Equatable {
     static func == (lhs: WebView, rhs: WebView) -> Bool {
-        lhs.task == rhs.task && lhs.isThreeDSecure == rhs.isThreeDSecure
+        lhs.task == rhs.task && lhs.isThreeDSecure == rhs.isThreeDSecure && lhs.allowedOriginURL == rhs.allowedOriginURL
     }
 
     // MARK: - Properties
 
     let task: WebViewTask
     let didFinish: (_ url: String?) -> Void
-    var onEvent: ((String) -> Void)? = nil
+    var allowedOriginURL: String? = nil
+    var onApsResult: ((ApsPageResult) -> Void)? = nil
     var isThreeDSecure = false
     var onProcessTerminated: ((_ hasLiveWebView: Bool) -> Void)? = nil
     var onReturnFromBackground: (() -> Void)? = nil
@@ -32,13 +33,27 @@ struct WebView: UIViewRepresentable, Equatable {
     // MARK: - Functions
 
     func makeCoordinator() -> WebViewCoordinator {
-        WebViewCoordinator(isThreeDSecure: isThreeDSecure, didFinish: didFinish, onEvent: onEvent)
+        WebViewCoordinator(
+            isThreeDSecure: isThreeDSecure,
+            didFinish: didFinish,
+            allowedOriginURL: allowedOriginURL,
+            onApsResult: onApsResult
+        )
     }
 
     func makeUIView(context: Context) -> UIView {
         let config = WKWebViewConfiguration()
         let controller = WKUserContentController()
-        controller.add(context.coordinator, name: "EcpMobileSDK")
+        if !isThreeDSecure {
+            controller.add(context.coordinator, name: "EcpMobileSDK")
+            controller.addUserScript(
+                WKUserScript(
+                    source: forwardApsMessagesScript,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true
+                )
+            )
+        }
         config.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -55,6 +70,8 @@ struct WebView: UIViewRepresentable, Equatable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.didFinish = didFinish
+        context.coordinator.allowedOriginURL = allowedOriginURL
+        context.coordinator.onApsResult = onApsResult
         context.coordinator.bankAppSwitch?.didFailToOpen = onBankAppOpenFailure ?? { _ in }
         context.coordinator.popupContainer?.onProcessTerminated = onProcessTerminated
         context.coordinator.popupContainer?.onReturnFromBackground = onReturnFromBackground
@@ -62,22 +79,28 @@ struct WebView: UIViewRepresentable, Equatable {
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: WebViewCoordinator) {
+        coordinator.onApsResult = nil
+        coordinator.didFinish = { _ in }
         coordinator.bankAppSwitch?.reset()
         coordinator.popupContainer?.onProcessTerminated = nil
         coordinator.popupContainer?.onReturnFromBackground = nil
         coordinator.popupContainer?.closeAllPopups()
         coordinator.primaryWebView?.navigationDelegate = nil
         coordinator.primaryWebView?.uiDelegate = nil
-        coordinator.primaryWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "EcpMobileSDK")
+        if !coordinator.isThreeDSecure {
+            coordinator.primaryWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "EcpMobileSDK")
+            coordinator.primaryWebView?.configuration.userContentController.removeAllUserScripts()
+        }
     }
 }
 
 final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
-    init(isThreeDSecure: Bool, didFinish: @escaping (String?) -> Void, onEvent: ((String) -> Void)?,
-         bankAppSwitch: BankAppSwitch? = nil) {
+    init(isThreeDSecure: Bool, didFinish: @escaping (String?) -> Void, allowedOriginURL: String? = nil,
+         onApsResult: ((ApsPageResult) -> Void)? = nil, bankAppSwitch: BankAppSwitch? = nil) {
         self.isThreeDSecure = isThreeDSecure
         self.didFinish = didFinish
-        self.onEvent = onEvent
+        self.allowedOriginURL = allowedOriginURL
+        self.onApsResult = onApsResult
         // No bank routes are enabled until the ACS-to-app contract is confirmed.
         self.bankAppSwitch = isThreeDSecure ? (bankAppSwitch ?? BankAppSwitch(
             routes: [], opener: { url, options, completion in
@@ -90,9 +113,11 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     weak var popupContainer: WebViewPopupContainer?
     let bankAppSwitch: BankAppSwitch?
     var didFinish: (_ url: String?) -> Void
+    let isThreeDSecure: Bool
+    var allowedOriginURL: String?
+    var onApsResult: ((ApsPageResult) -> Void)?
 
-    private let isThreeDSecure: Bool
-    private let onEvent: ((String) -> Void)?
+    private var apsBridgeCompleted = false
     private var loadedTask: WebViewTask?
     private var apsRequestedURL: String?
 
@@ -115,6 +140,7 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if !isThreeDSecure && apsBridgeCompleted { return }
         didFinish(isThreeDSecure ? webView.url?.absoluteString : apsRequestedURL)
     }
 
@@ -181,9 +207,21 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.name == "EcpMobileSDK", let messageBody = message.body as? String {
-            onEvent?(messageBody)
-        }
+        guard message.name == "EcpMobileSDK",
+              !isThreeDSecure,
+              !apsBridgeCompleted,
+              message.webView?.window != nil else { return }
+        let origin = message.frameInfo.securityOrigin
+        guard acceptsApsSecurityOrigin(
+            protocol: origin.protocol,
+            host: origin.host,
+            port: origin.port,
+            paymentUrl: allowedOriginURL
+        ),
+        acceptsApsOrigin(url: message.webView?.url?.absoluteString, paymentUrl: allowedOriginURL),
+        let result = parseApsPostMessage(message.body) else { return }
+        apsBridgeCompleted = true
+        onApsResult?(result)
     }
 }
 
