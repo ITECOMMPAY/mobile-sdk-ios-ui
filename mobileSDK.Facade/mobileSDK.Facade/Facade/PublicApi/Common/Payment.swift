@@ -23,6 +23,7 @@ import MsdkCore
     public var currency: String?
     public var token: String?
     public var account: PaymentAccount?
+    public var resultCode: String?
 
     internal init(from corePayment: MsdkCore.Payment) {
         status = corePayment.status.map { $0.name }
@@ -34,6 +35,7 @@ import MsdkCore
         currency = corePayment.currency
         token = corePayment.token
         account = corePayment.account != nil ? PaymentAccount(from: corePayment.account!) : nil
+        resultCode = corePayment.resultCode
         super.init()
     }
 }

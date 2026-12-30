@@ -52,6 +52,12 @@ public enum WalletSaveMode: Int {
     case always = 2
 }
 
+public enum ApsPageResult: Equatable {
+    case success
+    case fail
+    case tryAgain
+}
+
 public typealias Validator<Type> = (_ isValid: Type) -> Bool
 
 public protocol CustomerField {
@@ -80,6 +86,11 @@ public protocol Payment {
     var method: String? { get }
     var token: String? { get }
     var recurringId: Int? { get }
+    var resultCode: String? { get }
+}
+
+public extension Payment {
+    var resultCode: String? { nil }
 }
 
 public protocol CompleteField {

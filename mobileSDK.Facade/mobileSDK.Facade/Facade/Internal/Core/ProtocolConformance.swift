@@ -254,6 +254,7 @@ internal struct MsdkCorePaymentWrapper: mobileSDK_UI.Payment {
     var paymentMassage: String? { coreType.paymentMassage }
     var method: String? { coreType.method }
     var token: String? { coreType.token }
+    var resultCode: String? { coreType.resultCode }
 
     var paymentStatus: mobileSDK_UI.PaymentStatus? {
         coreType.status?.wrapper as mobileSDK_UI.PaymentStatus?

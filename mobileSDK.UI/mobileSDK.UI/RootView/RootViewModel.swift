@@ -19,6 +19,25 @@ public enum PaymentFlowFinishedReason {
 
 public typealias PaymentFlowCompletion = (_ reason: PaymentFlowFinishedReason) -> Void
 
+internal enum RestoredPaymentTarget {
+    case restoreAps(PaymentMethod)
+    case restore(PaymentMethod?)
+    case methodNotAvailable
+}
+
+internal func resolveRestoredPaymentTarget(
+    payment: Payment,
+    availablePaymentMethods: [PaymentMethod]?
+) -> RestoredPaymentTarget {
+    guard let paymentMethod = availablePaymentMethods?.first(where: { $0.code == payment.method }) else {
+        return payment.paymentStatus?.isFinal == true ? .restore(nil) : .methodNotAvailable
+    }
+    if payment.uiPaymentMethodType == .aps {
+        return .restoreAps(paymentMethod)
+    }
+    return .restore(paymentMethod)
+}
+
 class RootViewModel: RootViewModelProtocol {
     @Injected var payInteractor: PayInteractor?
     @Injected var payRequestFactory: PayRequestFactory?
@@ -104,12 +123,16 @@ class RootViewModel: RootViewModelProtocol {
                 case let .onPaymentRestored(payment):
                     self.state.isLoading = false
                     self.state.payment = payment
-                    
-                    if let paymentMethod = self.state.availablePaymentMethods?.first(where: { paymentMethod in
-                        payment.method == paymentMethod.code
-                    }) {
+
+                    switch resolveRestoredPaymentTarget(
+                        payment: payment,
+                        availablePaymentMethods: self.state.availablePaymentMethods
+                    ) {
+                    case .restoreAps(let paymentMethod):
                         self.restore(payment: payment, with: paymentMethod)
-                    } else {
+                    case .restore(let paymentMethod):
+                        self.restore(payment: payment, with: paymentMethod)
+                    case .methodNotAvailable:
                         self.state.alertModel = .FinalError(.unavailableMethod(for: payment), onClose: {
                             [weak self] in self?.onFlowFinished(.withError(.unavailableMethod(for: payment)))
                         })
@@ -164,7 +187,7 @@ class RootViewModel: RootViewModelProtocol {
 
             state = modifiedCopy(of: state) {
                 $0.isLoading = false
-                $0.savedAccounts = $0.currentPaymentMethod?.methodType == .card ? $0.savedAccounts : []
+                $0.savedAccounts = $0.cardPaymentMethod != nil ? $0.savedAccounts : []
                 $0.availablePaymentMethods = methods
                 $0.payment = nil
                 $0.customerFields = nil
@@ -172,6 +195,7 @@ class RootViewModel: RootViewModelProtocol {
                 $0.alertModel = nil
                 $0.finalPaymentState = nil
                 $0.threeDSecurePageState = nil
+                $0.apsPaymentMethod = nil
                 $0.savedValues = [:]
             }
 
@@ -321,10 +345,10 @@ class RootViewModel: RootViewModelProtocol {
             payWithApplePay(formValues: fieldValues, customerDataFields: customerDataFields)
         case .paymentMethodsScreenIntent(.payAPS(let method)):
             state.apsPaymentMethod = method
-        case .apsScreenIntent(.executePayment(let event)):
+        case .apsScreenIntent(.executePayment(let pageResult)):
             if let methodCode = state.apsPaymentMethod?.code,
-                let request = payRequestFactory?.createAPSSaleRequest(methodCode: methodCode) {
-                execute(payRequest: request, customerFields: [], isLoading: event != nil)
+               let request = payRequestFactory?.createAPSSaleRequest(methodCode: methodCode, pageResult: pageResult) {
+                execute(payRequest: request, customerFields: [], isLoading: pageResult != nil)
             }
         case .paymentMethodsScreenIntent(.store(let newValues, let entity)):
             state.savedValues[entity] = newValues
@@ -532,6 +556,7 @@ class RootViewModel: RootViewModelProtocol {
                         $0.customerFields = nil
                         $0.clarificationFields = nil
                         $0.threeDSecurePageState = nil
+                        $0.apsPaymentMethod = nil
                     }
                     
                     if self.state.paymentOptions.action == .Tokenize {
@@ -559,6 +584,7 @@ class RootViewModel: RootViewModelProtocol {
                         $0.request = nil
                         $0.finalPaymentState = .Success
                         $0.threeDSecurePageState = nil
+                        $0.apsPaymentMethod = nil
                     }
                     
                     if self.state.paymentOptions.action == .Tokenize {
@@ -593,23 +619,27 @@ class RootViewModel: RootViewModelProtocol {
             .store(in: &cancellables)
     }
 
-    private func restore(payment: Payment, with paymentMethod: PaymentMethod) {
+    private func restore(payment: Payment, with paymentMethod: PaymentMethod?) {
         guard let payRequestFactory = self.payRequestFactory else {
             assertionFailure("PayRequestFactory is not injected")
             return
         }
-        
-        state.currentMethod = PaymentMethodsListEntity(entityType: .paymentMethod(paymentMethod))
 
-        if payment.uiPaymentMethodType == .aps {
-            dispatch(intent: .paymentMethodsScreenIntent(.payAPS(paymentMethod)))
+        if let paymentMethod {
+            state.currentMethod = PaymentMethodsListEntity(entityType: .paymentMethod(paymentMethod))
+
+            if payment.uiPaymentMethodType == .aps {
+                dispatch(intent: .paymentMethodsScreenIntent(.payAPS(paymentMethod)))
+            } else {
+                state.isLoading = true
+            }
         } else {
+            state.apsPaymentMethod = nil
             state.isLoading = true
         }
-        if let methodCode = payment.method {
-            let request = payRequestFactory.createPaymentRestoreRequest(methodCode: methodCode)
-            execute(payRequest: request, customerFields: [])
-        }
+
+        let request = payRequestFactory.createPaymentRestoreRequest(methodCode: payment.method ?? "")
+        execute(payRequest: request, customerFields: [])
     }
 
     private func executeDelete(for card: SavedAccount) {
